@@ -1,0 +1,29 @@
+name: TON Sniper
+
+on:
+  schedule:
+    - cron: '*/5 * * * *'  # каждые 5 минут
+
+jobs:
+  check_pools:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Fetch TON pools
+        run: |
+          response=$(curl -s "https://tonapi.io/v2/pools?limit=10")
+          echo "$response" > pools.json
+
+      - name: Filter and send to Google Sheets
+        env:
+          SHEET_URL: "https://script.google.com/macros/s/AKfycbwelh1tcs0GsJ5gtIRrx4IY3W5Ta0iDwWVEyDQWCS0eikwYi-G1K-DRi-gzJghHH5E6/exec"
+        run: |
+          # Пример: взять первый пул с ликвидностью >50k
+          token=$(jq -r '.pools[0].metadata.name // .pools[0].address' pools.json)
+          price=$(jq -r '.pools[0].price.usd' pools.json)
+          liquidity=$(jq -r '.pools[0].liquidity.usd' pools.json)
+
+          if (( $(echo "$liquidity > 50000" | bc -l) )); then
+            curl -X POST "$SHEET_URL" \
+              -H "Content-Type: application/json" \
+              -d "{ \"token\": \"$token\", \"pair\": \"TON\", \"price\": $price, \"liquidity\": $liquidity }"
+          fi
